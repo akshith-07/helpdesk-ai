@@ -1,7 +1,7 @@
 # HelpDesk AI - AI Customer Support Copilot for E-commerce
 
 ## Project Overview
-An AI-powered customer support platform that helps e-commerce stores automate customer service using GPT-4. The system provides 24/7 support, sentiment analysis, auto-escalation, and analytics.
+An AI-powered customer support platform that helps e-commerce stores automate customer service using Google Gemini. The system provides 24/7 support, sentiment analysis, auto-escalation, and analytics.
 
 **Target Market**: 24 million e-commerce stores globally  
 **Revenue Model**: $199-999/month per store (SaaS subscription)  
@@ -10,7 +10,7 @@ An AI-powered customer support platform that helps e-commerce stores automate cu
 ## Tech Stack
 - **Backend**: Django 5.0 + Django REST Framework + MySQL
 - **Frontend**: React 18 + Vite + Tailwind CSS (built from scratch, no templates)
-- **AI**: OpenAI GPT-4 API for natural language processing
+- **AI**: Google Gemini 1.5 Flash API for natural language processing
 - **Authentication**: dj-rest-auth (token-based authentication)
 - **Real-time**: WebSockets for live chat
 - **Deployment**: Railway (backend), Vercel (frontend)
@@ -240,7 +240,7 @@ text
 SECRET_KEY=your-django-secret-key-here
 DEBUG=True
 DATABASE_URL=mysql://username:password@localhost:3306/helpdesk_ai
-OPENAI_API_KEY=sk-your-openai-api-key-here
+GEMINI_API_KEY=your-gemini-api-key-here
 CORS_ALLOWED_ORIGINS=http://localhost:3000,https://yourdomain.com
 REDIS_URL=redis://localhost:6379/0
 EMAIL_HOST=smtp.gmail.com
@@ -346,19 +346,19 @@ text
 **`process_message(message, conversation_id, store_id)`**
 1. Retrieve conversation history from database
 2. Fetch relevant knowledge base entries using keyword matching
-3. Build context prompt for GPT-4:
+3. Build context prompt for Gemini:
    - System role: "You are a helpful customer support agent for [Store Name]"
    - Conversation history (last 10 messages)
    - Relevant FAQs from knowledge base
    - Current customer message
-4. Call OpenAI API (GPT-4 model)
+4. Call Google Gemini API (gemini-1.5-flash model)
 5. Analyze sentiment of customer message
 6. Calculate AI confidence score based on response
 7. Save Message to database (sender_type='ai')
 8. Return AI response to customer
 
 **`analyze_sentiment(text)`**
-- Use GPT-4 or simple keyword matching
+- Use Gemini or simple keyword matching
 - Classify as: positive/neutral/negative
 - Return sentiment score (-1.0 to 1.0)
 
@@ -392,7 +392,7 @@ text
 ### Backend Tests
 - Unit tests for models, serializers, views
 - Integration tests for API endpoints
-- Test AI service with mock OpenAI responses
+- Test AI service with mock Gemini responses
 - Test auto-escalation logic
 
 ### Frontend Tests
