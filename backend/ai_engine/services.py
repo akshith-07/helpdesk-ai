@@ -3,7 +3,7 @@ AI service for processing customer messages and generating responses.
 """
 import os
 from typing import Dict, List, Tuple
-from openai import OpenAI
+import google.generativeai as genai
 from conversations.models import Conversation, Message
 from stores.models import KnowledgeBase
 
@@ -14,9 +14,9 @@ class AIService:
     """
 
     def __init__(self):
-        """Initialize OpenAI client."""
-        self.client = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
-        self.model = "gpt-4"
+        """Initialize Google Gemini client."""
+        genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
+        self.model = genai.GenerativeModel('gemini-1.5-flash')
 
     def process_message(
         self,
@@ -89,22 +89,20 @@ class AIService:
             sentiment_score: float from -1.0 to 1.0
         """
         try:
-            response = self.client.chat.completions.create(
-                model="gpt-4",
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "Analyze the sentiment of the following message. "
-                                   "Respond with only a sentiment score from -1.0 (very negative) "
-                                   "to 1.0 (very positive) as a single number."
-                    },
-                    {"role": "user", "content": text}
-                ],
-                temperature=0.3,
-                max_tokens=10
+            prompt = f"""Analyze the sentiment of the following message.
+Respond with only a sentiment score from -1.0 (very negative) to 1.0 (very positive) as a single number.
+
+Message: {text}"""
+
+            response = self.model.generate_content(
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    temperature=0.3,
+                    max_output_tokens=10
+                )
             )
 
-            score_str = response.choices[0].message.content.strip()
+            score_str = response.text.strip()
             sentiment_score = float(score_str)
 
             # Clamp between -1 and 1
@@ -266,7 +264,7 @@ class AIService:
         history: List[Dict[str, str]],
         relevant_faqs: List[Dict[str, str]],
         current_message: str
-    ) -> List[Dict[str, str]]:
+    ) -> str:
         """
         Build context prompt for AI.
 
@@ -277,59 +275,66 @@ class AIService:
             current_message: Current customer message
 
         Returns:
-            List of message dictionaries for OpenAI API
+            Formatted prompt string for Gemini API
         """
         # System prompt
-        system_prompt = f"""You are a helpful customer support agent for {store_name}.
+        prompt = f"""You are a helpful customer support agent for {store_name}.
 Your goal is to assist customers with their inquiries in a friendly and professional manner.
 
-Be concise, clear, and helpful. If you don't know the answer, be honest about it."""
+Be concise, clear, and helpful. If you don't know the answer, be honest about it.
+
+"""
 
         # Add knowledge base context if available
         if relevant_faqs:
-            system_prompt += "\n\nRelevant information from knowledge base:"
+            prompt += "Relevant information from knowledge base:\n"
             for faq in relevant_faqs:
-                system_prompt += f"\n\nQ: {faq['question']}\nA: {faq['answer']}"
-
-        messages = [{"role": "system", "content": system_prompt}]
+                prompt += f"\nQ: {faq['question']}\nA: {faq['answer']}\n"
+            prompt += "\n"
 
         # Add conversation history
-        messages.extend(history)
+        if history:
+            prompt += "Conversation history:\n"
+            for msg in history:
+                role = "Customer" if msg['role'] == 'user' else "Agent"
+                prompt += f"{role}: {msg['content']}\n"
+            prompt += "\n"
 
         # Add current message
-        messages.append({"role": "user", "content": current_message})
+        prompt += f"Customer: {current_message}\n\nAgent:"
 
-        return messages
+        return prompt
 
     def _get_ai_response(
         self,
-        messages: List[Dict[str, str]]
+        prompt: str
     ) -> Tuple[str, float]:
         """
-        Get AI response from OpenAI.
+        Get AI response from Google Gemini.
 
         Args:
-            messages: List of message dictionaries
+            prompt: Formatted prompt string
 
         Returns:
             Tuple of (response_text, confidence_score)
         """
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=0.7,
-                max_tokens=500
+            response = self.model.generate_content(
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    temperature=0.7,
+                    max_output_tokens=500
+                )
             )
 
-            content = response.choices[0].message.content
+            content = response.text
 
-            # Calculate confidence based on finish_reason and response length
+            # Calculate confidence based on response length and quality
             confidence = 1.0
-            if response.choices[0].finish_reason == 'length':
-                confidence = 0.8
-            elif len(content) < 20:
+            if len(content) < 20:
                 confidence = 0.7
+            elif not response.candidates[0].finish_reason == genai.types.FinishReason.STOP:
+                confidence = 0.8
 
             return content, confidence
 
